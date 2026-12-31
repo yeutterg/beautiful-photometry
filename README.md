@@ -137,7 +137,7 @@ cq.plot_tm30_color_vector(fl2, filename='out/tm30_color_vector_FL2.png')
 
 # One or more SPDs on the u'v' diagram, and on the Rf-Rg plane
 spds = [fl2, colour.SDS_ILLUMINANTS['FL11'], colour.SDS_ILLUMINANTS['LED-B3']]
-cq.plot_chromaticity(spds, filename='out/chromaticity_uv.png')
+cq.plot_chromaticity(spds, filename='out/chromaticity_uv.png')  # background=False for a plain white plot
 cq.plot_tm30_gamut(spds, filename='out/tm30_rf_rg.png')
 ```
 

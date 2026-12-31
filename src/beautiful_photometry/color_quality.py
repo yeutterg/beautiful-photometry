@@ -325,6 +325,16 @@ def _uv_prime(uv):
     return colour.xy_to_Luv_uv(colour.UCS_uv_to_xy(uv))
 
 
+def _uv_background(ax, xlim, ylim, n=400):
+    """Fills the u'v' view with the colour of each chromaticity (sRGB, brightest channel = 1)"""
+    u, v = np.meshgrid(np.linspace(*xlim, n), np.linspace(*ylim, n))
+    xy = colour.Luv_uv_to_xy(np.dstack([u, v]))
+    rgb = np.clip(colour.XYZ_to_sRGB(colour.xy_to_XYZ(xy), apply_cctf_encoding=False), 0, None)
+    rgb /= rgb.max(axis=-1, keepdims=True)
+    ax.imshow(np.clip(colour.cctf_encoding(rgb), 0, 1), origin='lower', extent=(*xlim, *ylim),
+              interpolation='bilinear', zorder=0, aspect='auto')
+
+
 """
 Plots one or more SPDs on the CIE 1976 u'v' chromaticity diagram, with the blackbody (Planckian)
 locus, the CIE daylight locus, and isotemperature lines (Duv +/-0.01) for orientation
@@ -334,10 +344,12 @@ locus, the CIE daylight locus, and isotemperature lines (Duv +/-0.01) for orient
                                         range and expand to include every SPD.
 @param list isotherms [optional]        The CCTs (K) at which to draw isotemperature lines
 @param string legend_loc [optional]     The legend location
+@param bool background [optional]       Fill the plot with the colour of each chromaticity (default True)
 """
 @_styled
 def plot_chromaticity(spds, figsize=SQUARE, title=None, xlim=None, ylim=None,
-                      isotherms=(1800, 2500, 3000, 4000, 5000, 6500), legend_loc='lower right'):
+                      isotherms=(1800, 2500, 3000, 4000, 5000, 6500), legend_loc='lower right',
+                      background=True):
     spds = _as_list(spds)
     points = []
     for spd in spds:
@@ -355,19 +367,23 @@ def plot_chromaticity(spds, figsize=SQUARE, title=None, xlim=None, ylim=None,
         ylim = ylim or (vc - span / 2, vc + span / 2)
 
     fig, ax = plt.subplots(figsize=figsize, tight_layout=True)
+    if background:
+        _uv_background(ax, xlim, ylim)
+    # darker guides when they sit on the coloured background
+    guide, label_ink, daylight = ('#555555', INK, '#444444') if background else (LIGHT, MUTED, MUTED)
     ks = np.linspace(1000, 25000, 600)
     loc = np.array([_uv_prime(colour.temperature.CCT_to_uv_Planck1900(t)) for t in ks])
     ax.plot(loc[:, 0], loc[:, 1], color=INK, linewidth=1.2, zorder=2, label='Blackbody locus')
     dks = np.linspace(4000, 25000, 300)
     dl = np.array([colour.xy_to_Luv_uv(colour.temperature.CCT_to_xy_CIE_D(t)) for t in dks])
-    ax.plot(dl[:, 0], dl[:, 1], color=MUTED, linewidth=1, linestyle=DASHED, zorder=2, label='Daylight locus')
+    ax.plot(dl[:, 0], dl[:, 1], color=daylight, linewidth=1, linestyle=DASHED, zorder=2, label='Daylight locus')
     for t in isotherms:
         ends = np.array([_uv_prime(colour.temperature.CCT_to_uv_Ohno2013(np.array([t, d])))
                          for d in (-0.01, 0.01)])
-        ax.plot(ends[:, 0], ends[:, 1], color=LIGHT, linewidth=0.8, zorder=1)
+        ax.plot(ends[:, 0], ends[:, 1], color=guide, linewidth=0.8, zorder=1)
         # label just beyond the +Duv end, continuing along the isotherm away from the loci
         at = _uv_prime(colour.temperature.CCT_to_uv_Ohno2013(np.array([t, 0.015])))
-        ax.text(at[0], at[1], _k(t), ha='center', va='center', fontsize=9, color=MUTED, clip_on=True)
+        ax.text(at[0], at[1], _k(t), ha='center', va='center', fontsize=9, color=label_ink, clip_on=True)
     for i, (uvp, cct, duv) in enumerate(points):
         ax.plot(uvp[0], uvp[1], 'o', color=_series_color(i), markersize=9, zorder=5,
                 markeredgecolor='white', markeredgewidth=2,
