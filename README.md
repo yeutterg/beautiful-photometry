@@ -109,6 +109,57 @@ python -m beautiful_photometry cli compare CSVs/incandescent.csv CSVs/halogen.cs
 python -m beautiful_photometry cli batch CSVs/ --normalize --output batch_comparison.png
 ```
 
+### Color Quality Charts (TM-30 and Chromaticity)
+
+`beautiful_photometry.color_quality` draws ANSI/IES TM-30-18 and CIE 1976 chromaticity
+charts in the same style as the spectrum plots. Every function takes a colour-science
+`SpectralDistribution` (for example from `import_spd`), plus `figsize`, `title`,
+`filename` and `suppress`, and returns the matplotlib figure. The TM-30 numbers come from
+`colour.quality.colour_fidelity_index_ANSIIESTM3018`.
+
+```python
+import colour
+from beautiful_photometry import color_quality as cq
+
+fl2 = colour.SDS_ILLUMINANTS['FL2']
+
+# SPD vs. its TM-30 reference illuminant at the same CCT (equal luminous flux)
+cq.plot_reference_comparison(fl2, title='FL2 vs. reference', filename='out/tm30_reference_FL2.png')
+
+# Local fidelity (Rf,hj), chroma shift (Rcs,hj) and hue shift (Rhs,hj) by hue-angle bin
+cq.plot_tm30_hue_bins(fl2, 'fidelity', filename='out/tm30_local_fidelity_FL2.png')
+cq.plot_tm30_hue_bins(fl2, 'chroma', filename='out/tm30_chroma_shift_FL2.png')
+cq.plot_tm30_hue_bins(fl2, 'hue', filename='out/tm30_hue_shift_FL2.png')
+
+# Fidelity of each of the 99 color evaluation samples, and the color vector graphic
+cq.plot_tm30_fidelity_by_sample(fl2, filename='out/tm30_fidelity_by_sample_FL2.png')
+cq.plot_tm30_color_vector(fl2, filename='out/tm30_color_vector_FL2.png')
+
+# One or more SPDs on the u'v' diagram, and on the Rf-Rg plane
+spds = [fl2, colour.SDS_ILLUMINANTS['FL11'], colour.SDS_ILLUMINANTS['LED-B3']]
+cq.plot_chromaticity(spds, filename='out/chromaticity_uv.png')
+cq.plot_tm30_gamut(spds, filename='out/tm30_rf_rg.png')
+```
+
+For chroma and hue shift the y axis fits the data; pass `limit=` to use the same scale
+across several sources. The multi-SPD overlay is `plot_multi_spectrum`, and the CIE
+R1-R15 bars are `r_values.plot_r_values`.
+
+From the command line, `color-quality` renders every chart for each file (the
+chromaticity and Rf-Rg charts combine all files):
+
+```bash
+python -m beautiful_photometry cli --no-show color-quality CSVs/led2700.csv CSVs/halogen.csv --outdir charts/
+python -m beautiful_photometry cli --no-show color-quality CSVs/soraa.csv --charts color-vector rf-rg --format svg
+```
+
+| | |
+| --- | --- |
+| ![Reference comparison](out/tm30_reference_FL2.png) | ![Color vector graphic](out/tm30_color_vector_FL2.png) |
+| ![Local fidelity by hue](out/tm30_local_fidelity_FL2.png) | ![Fidelity by sample](out/tm30_fidelity_by_sample_FL2.png) |
+| ![Chroma shift by hue](out/tm30_chroma_shift_FL2.png) | ![Hue shift by hue](out/tm30_hue_shift_FL2.png) |
+| ![Chromaticity](out/chromaticity_uv.png) | ![Rf vs. Rg](out/tm30_rf_rg.png) |
+
 ## Development
 
 ### Project Structure
@@ -122,6 +173,7 @@ beautiful-photometry/
 │   ├── cli.py                   # Command-line interface
 │   ├── spectrum.py              # Spectrum processing
 │   ├── plot.py                  # Plotting functions
+│   ├── color_quality.py         # TM-30 and chromaticity charts
 │   ├── photometer.py            # Photometer support
 │   ├── human_circadian.py       # Circadian calculations
 │   ├── human_visual.py          # Visual calculations
