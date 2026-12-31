@@ -223,7 +223,7 @@ def import_spd_batch(directory: str, photometer=None, printNames=True):
 
     for file in files:
         spd = import_spd(directory + file, normalize=True, photometer=photometer)
-        spds[spd.strict_name] = spd
+        spds[spd.display_name] = spd
 
     if printNames:
         print('Imported the following SPDs:')

@@ -17,6 +17,7 @@ from .spectrum import import_spd, import_spd_batch
 from .plot import plot_spectrum, plot_multi_spectrum
 from .human_circadian import melanopic_ratio, melanopic_response, melanopic_lumens, melanopic_photopic_ratio
 from .human_visual import scotopic_photopic_ratio
+from . import color_quality
 
 
 def validate_file_path(file_path: str) -> str:
@@ -38,7 +39,7 @@ def validate_directory_path(dir_path: str) -> str:
 def calculate_metrics(spd) -> Dict[str, Any]:
     """Calculate all metrics for a given SPD."""
     return {
-        'name': spd.strict_name,
+        'name': spd.display_name,
         'melanopic_ratio': round(melanopic_ratio(spd), 3),
         'melanopic_response': round(melanopic_response(spd), 1),
         'scotopic_photopic_ratio': round(scotopic_photopic_ratio(spd), 3),
@@ -76,7 +77,7 @@ def single_spd_command(args: argparse.Namespace) -> None:
             'spd': spd,
             'figsize': tuple(args.figsize),
             'filename': args.output,
-            'title': args.title or spd.strict_name,
+            'title': args.title or spd.display_name,
             'melanopic_curve': args.melanopic_curve,
             'melanopic_stimulus': args.melanopic_stimulus,
             'hideyaxis': args.hide_yaxis,
@@ -184,6 +185,63 @@ def batch_command(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+COLOR_QUALITY_CHARTS = [
+    'reference', 'local-fidelity', 'chroma-shift', 'hue-shift', 'fidelity-by-sample',
+    'color-vector', 'chromaticity', 'rf-rg',
+]
+
+
+def color_quality_command(args: argparse.Namespace) -> None:
+    """Handle the TM-30 / chromaticity chart command."""
+    try:
+        spds = [import_spd(filename=f, photometer=args.photometer) for f in args.files]
+        charts = args.charts or COLOR_QUALITY_CHARTS
+        outdir = Path(args.outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
+        opts = {'suppress': not args.show_plot}
+        saved = []
+
+        def out(stem, name=None):
+            path = outdir / (f'{stem}_{name}.{args.format}' if name else f'{stem}.{args.format}')
+            saved.append(path)
+            return str(path)
+
+        for spd in spds:
+            name = spd.display_name
+            spec = color_quality.tm30(spd)
+            print(f"\n{name}: CCT {spec.CCT:.0f} K, Duv {spec.D_uv:+.4f}, "
+                  f"TM-30 Rf {spec.R_f:.0f}, Rg {spec.R_g:.0f}")
+            if 'reference' in charts:
+                color_quality.plot_reference_comparison(
+                    spd, title=f'{name} vs. reference', filename=out('reference', name), **opts)
+            for chart, metric in (('local-fidelity', 'fidelity'), ('chroma-shift', 'chroma'),
+                                  ('hue-shift', 'hue')):
+                if chart in charts:
+                    default_title = color_quality.HUE_BIN_METRICS[metric][2]
+                    color_quality.plot_tm30_hue_bins(
+                        spd, metric, title=f'{default_title}: {name}',
+                        filename=out(chart, name), **opts)
+            if 'fidelity-by-sample' in charts:
+                color_quality.plot_tm30_fidelity_by_sample(
+                    spd, title=f'TM-30 fidelity by sample: {name}',
+                    filename=out('fidelity-by-sample', name), **opts)
+            if 'color-vector' in charts:
+                color_quality.plot_tm30_color_vector(
+                    spd, title=f'TM-30 color vectors: {name}', filename=out('color-vector', name), **opts)
+        if 'chromaticity' in charts:
+            color_quality.plot_chromaticity(
+                spds, title=args.title or "Chromaticity (CIE 1976 u′v′)", filename=out('chromaticity'), **opts)
+        if 'rf-rg' in charts:
+            color_quality.plot_tm30_gamut(
+                spds, title=args.title or 'TM-30 fidelity and gamut', filename=out('rf-rg'), **opts)
+
+        print(f"\nSaved {len(saved)} chart(s) to {outdir}")
+
+    except Exception as e:
+        print(f"Error rendering color quality charts: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
 def create_parser() -> argparse.ArgumentParser:
     """Create and configure the argument parser."""
     parser = argparse.ArgumentParser(
@@ -194,6 +252,7 @@ Examples:
   %(prog)s single CSVs/incandescent.csv --normalize --melanopic-curve
   %(prog)s compare CSVs/incandescent.csv CSVs/halogen.csv --output comparison.png
   %(prog)s batch CSVs/ --output batch_comparison.png --normalize
+  %(prog)s --no-show color-quality CSVs/led2700.csv CSVs/halogen.csv --outdir charts/
         """
     )
     
@@ -355,6 +414,35 @@ Examples:
         help='Legend location (default: upper left)'
     )
     
+    # Color quality (TM-30 / chromaticity) command
+    cq_parser = subparsers.add_parser(
+        'color-quality',
+        help='Render TM-30 and chromaticity charts for one or more SPD files'
+    )
+    cq_parser.add_argument(
+        'files',
+        nargs='+',
+        type=validate_file_path,
+        help='SPD file paths (chromaticity and Rf-Rg charts combine all of them)'
+    )
+    cq_parser.add_argument(
+        '--outdir',
+        default='.',
+        help='Directory for the chart images (default: current directory)'
+    )
+    cq_parser.add_argument(
+        '--charts',
+        nargs='+',
+        choices=COLOR_QUALITY_CHARTS,
+        help='Charts to render (default: all)'
+    )
+    cq_parser.add_argument(
+        '--format',
+        choices=['png', 'svg', 'pdf'],
+        default='png',
+        help='Image format (default: png)'
+    )
+
     return parser
 
 
@@ -374,6 +462,8 @@ def main() -> None:
         compare_command(args)
     elif args.command == 'batch':
         batch_command(args)
+    elif args.command == 'color-quality':
+        color_quality_command(args)
     else:
         print(f"Unknown command: {args.command}", file=sys.stderr)
         sys.exit(1)

@@ -36,8 +36,8 @@ def main():
         run_app(host=web_args.host, port=web_args.port, debug=not web_args.no_debug)
         
     elif command == "cli":
-        # Remove the first argument (module name) and second (command)
-        sys.argv = sys.argv[2:]
+        # Drop the 'cli' command, keeping argv[0] as the program name
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
         cli_main()
     else:
         print(f"Unknown command: {command}")

@@ -121,7 +121,7 @@ def register_routes(app: Flask) -> None:
                 'spd': spd,
                 'figsize': (10, 6),
                 'suppress': True,
-                'title': spd.strict_name,
+                'title': spd.display_name,
                 'melanopic_curve': request.form.get('melanopic_curve', 'false').lower() == 'true',
                 'melanopic_stimulus': request.form.get('melanopic_stimulus', 'false').lower() == 'true',
                 'hideyaxis': request.form.get('hideyaxis', 'false').lower() == 'true'
@@ -366,7 +366,7 @@ def process_csv_file(
 def calculate_spd_metrics(spd: SpectralDistribution) -> Dict[str, Any]:
     """Calculate all metrics for a given SPD."""
     return {
-        'name': spd.strict_name,
+        'name': spd.display_name,
         'melanopic_ratio': round(melanopic_ratio(spd), 3),
         'melanopic_response': round(melanopic_response(spd), 1),
         'scotopic_photopic_ratio': round(scotopic_photopic_ratio(spd), 3),

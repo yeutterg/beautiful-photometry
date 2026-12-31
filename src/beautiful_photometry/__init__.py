@@ -30,6 +30,16 @@ from .plot import (
     plot_melanopic_curve,
 )
 
+from .color_quality import (
+    tm30,
+    plot_reference_comparison,
+    plot_tm30_hue_bins,
+    plot_tm30_fidelity_by_sample,
+    plot_tm30_color_vector,
+    plot_chromaticity,
+    plot_tm30_gamut,
+)
+
 from .photometer import (
     uprtek_import_spectrum,
     uprtek_import_r_vals,
@@ -77,7 +87,16 @@ __all__ = [
     "generate_color_spectrum",
     "wavelength_to_rgb",
     "plot_melanopic_curve",
-    
+
+    # Color quality (TM-30 / chromaticity) charts
+    "tm30",
+    "plot_reference_comparison",
+    "plot_tm30_hue_bins",
+    "plot_tm30_fidelity_by_sample",
+    "plot_tm30_color_vector",
+    "plot_chromaticity",
+    "plot_tm30_gamut",
+
     # Photometer functions
     "uprtek_import_spectrum",
     "uprtek_import_r_vals",
