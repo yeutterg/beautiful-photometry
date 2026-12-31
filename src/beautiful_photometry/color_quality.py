@@ -29,6 +29,7 @@ from functools import wraps
 
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.path import Path
 from matplotlib.patches import Polygon, Wedge
 from matplotlib.ticker import FuncFormatter
 import colour
@@ -325,14 +326,24 @@ def _uv_prime(uv):
     return colour.xy_to_Luv_uv(colour.UCS_uv_to_xy(uv))
 
 
-def _uv_background(ax, xlim, ylim, n=400):
+def _uv_background(ax, xlim, ylim, n=800):
     """Fills the u'v' view with the colour of each chromaticity (sRGB, brightest channel = 1)"""
     u, v = np.meshgrid(np.linspace(*xlim, n), np.linspace(*ylim, n))
     xy = colour.Luv_uv_to_xy(np.dstack([u, v]))
     rgb = np.clip(colour.XYZ_to_sRGB(colour.xy_to_XYZ(xy), apply_cctf_encoding=False), 0, None)
     rgb /= rgb.max(axis=-1, keepdims=True)
-    ax.imshow(np.clip(colour.cctf_encoding(rgb), 0, 1), origin='lower', extent=(*xlim, *ylim),
-              interpolation='bilinear', zorder=0, aspect='auto')
+    rgb = np.clip(colour.cctf_encoding(rgb), 0, 1)
+    # Only real chromaticities: leave everything outside the spectral locus white.
+    cmfs = colour.MSDS_CMFS['CIE 1931 2 Degree Standard Observer']
+    edge = colour.xy_to_Luv_uv(colour.XYZ_to_xy(cmfs.values))
+    locus = Path(edge)
+    inside = locus.contains_points(np.c_[u.ravel(), v.ravel()]).reshape(u.shape)
+    rgba = np.dstack([rgb, inside.astype(float)])
+    ax.imshow(rgba, origin='lower', extent=(*xlim, *ylim), interpolation='bilinear',
+              zorder=0, aspect='auto')
+    ax.plot(edge[:, 0], edge[:, 1], color='#9e9e9e', linewidth=1, zorder=1)  # spectral locus
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
 
 
 """
