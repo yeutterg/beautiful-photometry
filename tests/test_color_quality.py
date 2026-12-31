@@ -98,3 +98,17 @@ def test_cli_color_quality(tmp_path, blackbody):
     color_quality_command(args)
     _assert_saved(outdir / "color-vector_bb2700.png")
     _assert_saved(outdir / "rf-rg.png")
+
+
+def test_macadam_ellipse_scale_and_shape():
+    import colour
+    import numpy as np
+    from beautiful_photometry.color_quality import macadam_ellipse_uv
+    # MacAdam (1942) centre 14 (x 0.385, y 0.393): calculated semi-axes 3.70e-3 / 1.48e-3 in xy
+    uv = colour.xy_to_Luv_uv(np.array([0.385, 0.393]))
+    xy = colour.Luv_uv_to_xy(macadam_ellipse_uv(uv, 1))
+    r = np.hypot(*(xy - [0.385, 0.393]).T)
+    assert abs(r.max() - 3.70e-3) < 5e-5 and abs(r.min() - 1.48e-3) < 5e-5
+    # n steps scales linearly
+    r3 = np.hypot(*(colour.Luv_uv_to_xy(macadam_ellipse_uv(uv, 3)) - [0.385, 0.393]).T)
+    assert np.allclose(r3, 3 * r)

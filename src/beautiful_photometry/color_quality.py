@@ -326,6 +326,33 @@ def _uv_prime(uv):
     return colour.xy_to_Luv_uv(colour.UCS_uv_to_xy(uv))
 
 
+def macadam_ellipse_uv(uvp, steps=1, k=4, n=180):
+    """
+    Returns an n-step MacAdam ellipse around a CIE 1976 u'v' point, as an (n, 2) u'v' polygon
+
+    The 1-step metric is interpolated (inverse-distance weighting of the k nearest centres) from
+    the MacAdam (1942) "calculated" ellipses in CIE 1931 xy (Wyszecki & Stiles, Table 2(5.4.1)),
+    so it works at any chromaticity; far from MacAdam's 25 centres (e.g. below ~2,000 K) it is
+    an extrapolation.
+    """
+    from colour.models import DATA_MACADAM_1942_ELLIPSES
+    c = colour.Luv_uv_to_xy(np.asarray(uvp, dtype=float))
+    centres, tensors = [], []
+    for x, y, _a, _b, _t, a, b, t in DATA_MACADAM_1942_ELLIPSES:
+        a, b, t = a * 1e-3, b * 1e-3, np.radians(t)
+        rot = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+        centres.append((x, y))
+        tensors.append(rot @ np.diag([1 / a ** 2, 1 / b ** 2]) @ rot.T)
+    d = np.hypot(*(np.array(centres) - c).T)
+    idx = np.argsort(d)[:k]
+    w = 1 / np.maximum(d[idx], 1e-6) ** 2
+    g = sum(wi * tensors[i] for wi, i in zip(w, idx)) / w.sum()
+    vals, vecs = np.linalg.eigh(g)
+    th = np.linspace(0, 2 * np.pi, n)
+    xy = c + steps * (vecs @ (np.vstack([np.cos(th), np.sin(th)]) / np.sqrt(vals)[:, None])).T
+    return colour.xy_to_Luv_uv(xy)
+
+
 def _uv_background(ax, xlim, ylim, n=800):
     """Fills the u'v' view with the colour of each chromaticity (sRGB, brightest channel = 1)"""
     u, v = np.meshgrid(np.linspace(*xlim, n), np.linspace(*ylim, n))
@@ -356,11 +383,13 @@ locus, the CIE daylight locus, and isotemperature lines (Duv +/-0.01) for orient
 @param list isotherms [optional]        The CCTs (K) at which to draw isotemperature lines
 @param string legend_loc [optional]     The legend location
 @param bool background [optional]       Fill the plot with the colour of each chromaticity (default True)
+@param tuple macadam_steps [optional]   MacAdam ellipse sizes (steps) drawn around each SPD; () for none.
+                                        Interpolated from MacAdam (1942); see macadam_ellipse_uv
 """
 @_styled
 def plot_chromaticity(spds, figsize=SQUARE, title=None, xlim=None, ylim=None,
                       isotherms=(1800, 2500, 3000, 4000, 5000, 6500), legend_loc='lower right',
-                      background=True):
+                      background=True, macadam_steps=(1, 3, 5)):
     spds = _as_list(spds)
     points = []
     for spd in spds:
@@ -396,8 +425,13 @@ def plot_chromaticity(spds, figsize=SQUARE, title=None, xlim=None, ylim=None,
         at = _uv_prime(colour.temperature.CCT_to_uv_Ohno2013(np.array([t, 0.015])))
         ax.text(at[0], at[1], _k(t), ha='center', va='center', fontsize=9, color=label_ink, clip_on=True)
     for i, (uvp, cct, duv) in enumerate(points):
-        ax.plot(uvp[0], uvp[1], 'o', color=_series_color(i), markersize=9, zorder=5,
-                markeredgecolor='white', markeredgewidth=2,
+        for j, steps in enumerate(macadam_steps):
+            e = macadam_ellipse_uv(uvp, steps)
+            ls = DASHED if j == len(macadam_steps) - 1 and len(macadam_steps) > 1 else '-'
+            ax.plot(e[:, 0], e[:, 1], color=_series_color(i), linewidth=0.9, linestyle=ls, zorder=4)
+        small = bool(macadam_steps)
+        ax.plot(uvp[0], uvp[1], 'o', color=_series_color(i), markersize=4 if small else 9, zorder=5,
+                markeredgecolor='white', markeredgewidth=0.8 if small else 2,
                 label=f'{_name(spds[i])} ({_k(cct)}, Duv {_fmt("{:+.4f}", duv)})')
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
@@ -407,7 +441,13 @@ def plot_chromaticity(spds, figsize=SQUARE, title=None, xlim=None, ylim=None,
     if title:
         ax.set_title(title)
     _style_axes(ax)
-    ax.legend(loc=legend_loc, frameon=True, fontsize=9)
+    if macadam_steps:
+        steps = list(macadam_steps)
+        solid = ', '.join(str(n) for n in (steps[:-1] if len(steps) > 1 else steps))
+        ax.plot([], [], color=INK, linewidth=0.9, label=f'{solid}-step MacAdam ellipse' + ('s' if len(steps) > 2 else ''))
+        if len(steps) > 1:
+            ax.plot([], [], color=INK, linewidth=0.9, linestyle=DASHED, label=f'{steps[-1]}-step MacAdam ellipse')
+    ax.legend(loc=legend_loc, frameon=True, fontsize=8 if macadam_steps else 9)
     return fig
 
 
